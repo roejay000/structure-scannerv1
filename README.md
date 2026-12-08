@@ -57,3 +57,9 @@ This is an independent software approximation of publicly described Chart Raider
 Historical data uses Binance public Spot klines, not Bybit Futures. Backtests test one selected symbol at a time and are capped at 10,000 base candles. Signals are evaluated after a candle closes and entered at the next candle open. Fees and slippage are modeled per side. Funding, variable spread, liquidity, market impact, mark/index prices, liquidation, partial fills and exchange-specific execution are not modeled. If stop and target are both touched within one candle, stop-first is assumed because OHLC candles do not reveal intrabar order. A remaining open trade is marked to the final close.
 
 The holdout is based on completed trades, so small samples can be misleading. A strong score, high historical win rate or profitable holdout does not guarantee future results. Validate across multiple symbols and timeframes, include realistic costs, and use additional unseen periods. Do not interpret the confluence score as probability. Paper trading is not connected to an exchange and does not place real-money orders.
+
+## V6.1 startup repair
+- Fixed the Reset demo wallet handler so it no longer captures the following application code in its callback.
+- Removed the accidentally duplicated nested backtest/replay block.
+- Added recovery when browser localStorage contains invalid or incompatible saved JSON.
+- Bumped the service-worker cache name so browsers can fetch the repaired app files.

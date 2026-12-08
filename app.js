@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id),KEY='ss_v3_state',START=10000,MIN=10;
 const SYMBOLS=['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT','LINKUSDT','TONUSDT','TRXUSDT','DOTUSDT','LTCUSDT','BCHUSDT','UNIUSDT','NEARUSDT','APTUSDT','ETCUSDT','FILUSDT','ATOMUSDT'];
 const TF=['1m','3m','5m','15m','1h','4h','1d','1w'];
-let state=JSON.parse(localStorage.getItem(KEY)||'null')||{balance:START,trades:[],auto:false,lastSignals:{}},prices={},analyses={},busy=false,lastBacktest=null,lastLiveData=null,chartView='LIVE',replayIndex=null;
+let state;try{state=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){state=null}state=state&&Array.isArray(state.trades)?state:{balance:START,trades:[],auto:false,lastSignals:{}};let prices={},analyses={},busy=false,lastBacktest=null,lastLiveData=null,chartView='LIVE',replayIndex=null;
 const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:6}),money=n=>'$'+Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),save=()=>localStorage.setItem(KEY,JSON.stringify(state));
 $('symbol').innerHTML=SYMBOLS.map(s=>`<option>${s}</option>`).join('');$('btSymbol').innerHTML=SYMBOLS.map(s=>`<option>${s}</option>`).join('');
 const tfName={'1m':'Ghost Wire','3m':'Arc Flash','5m':'Neural Mint','15m':'Acid Protocol','1h':'Core Melt','4h':'Combustion','1d':'Kill Switch','1w':'Phantom Signal'};
@@ -100,107 +100,7 @@ function renderAnalysis(d){lastLiveData=d;if(chartView==='LIVE')showLiveChart();
  let labels=['1. Exterior levels being hit','2. Exterior range boundaries','3. Ladder points','4. Master / Controller hierarchy','5. Origin Levels','6. Interior Hold / Break / Reverse / Range levels','7. Tested timeframe verification','8. Entry candidates','9. Long / short direction','10. Remove irrelevant levels','11. Trigger / Shield and paper execution','12. Next structural target'];let checks=[a.levels.length>0,a.support&&a.resistance,a.levels.length>1,!!d.master&&!!d.controller,a.origins.length>0,a.holds.length>0,true,!!s.entry,!!['LONG','SHORT'].includes(s.signal),true,!!s.stop,!!s.target];$('logic').innerHTML=labels.map((x,i)=>`<div class="logic-step ${checks[i]?'':'pending'}"><strong>${checks[i]?'✓':'○'}</strong><span>${x}</span></div>`).join('')}
 async function monitor(){let open=state.trades.filter(t=>!t.result);for(let t of open){try{let c=await candles(t.symbol,t.tf,3),last=c[c.length-1];if(!last)continue;let hitSL=t.side==='LONG'?last.l<=t.stop:last.h>=t.stop,hitTP=t.side==='LONG'?last.h>=t.target:last.l<=t.target;let mark=last.c,raw=t.side==='LONG'?(mark-t.entry)/t.entry:(t.entry-mark)/t.entry;t.lastPnl=raw*t.notional;if(hitSL&&hitTP)closeAt(t,t.stop,'LOSS');else if(hitSL)closeAt(t,t.stop,'LOSS');else if(hitTP)closeAt(t,t.target,'WIN');else prices[t.symbol]=mark}catch(e){}}save();renderTrades()}
 $('scan').onclick=scan;$('refresh').onclick=scan;$('auto').onclick=()=>{state.auto=!state.auto;$('auto').textContent='Auto paper: '+(state.auto?'ON':'OFF');$('auto').classList.toggle('primary',state.auto);save();if(state.auto)scan()};$('filter').onchange=renderTrades;$('export').onclick=()=>{let rows=[['symbol','side','timeframe','entry','stop','target','exit','result','notional','leverage','pnl','opened','closed'],...state.trades.map(t=>[t.symbol,t.side,t.tf,t.entry,t.stop,t.target,t.exit||'',t.result||'OPEN',t.notional,t.leverage,t.pnl??'',new Date(t.openedAt).toISOString(),t.closedAt?new Date(t.closedAt).toISOString():''])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='structure-scanner-v6-trades.csv';a.click();URL.revokeObjectURL(a.href)};
-$('reset').onclick=()=>{if(confirm('Reset the demo wallet and erase all V3 paper trades?')){state={balance:START,trades:[],auto:false,lastSignals:{}};save();
-function configureReplay(){if(!lastBacktest)return;let range=$('replayRange');range.disabled=false;range.min=1;range.max=lastBacktest.candleData.length-1;range.value=replayIndex??range.max;['replayPrev','replayNext','replayReset'].forEach(id=>$(id).disabled=false);updateReplay()}
-function updateReplay(){if(!lastBacktest)return;let idx=Math.max(1,Math.min(+$('replayRange').value,lastBacktest.candleData.length-1));replayIndex=idx;let c=lastBacktest.candleData[idx];$('replayDate').textContent=new Date(c.closeTime).toLocaleString();if(chartView==='BACKTEST')showBacktestChart()}
-// ---------------- V4 HISTORICAL BACKTEST ENGINE ----------------
-const intervalMs={'1m':60000,'3m':180000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000};
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function historicalCandles(sym,tf,start,end){
- let out=[],cursor=start,step=intervalMs[tf];
- while(cursor<end&&out.length<11000){
-  let url=`https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${tf}&startTime=${cursor}&endTime=${end}&limit=1000`;
-  let r=await fetch(url);if(!r.ok)throw Error(`Binance historical data error (${r.status})`);
-  let rows=await r.json();if(!rows.length)break;
-  for(let x of rows){let closeTime=+x[6];if(closeTime<Date.now()-1000)out.push({time:+x[0],closeTime,o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]})}
-  let next=+rows[rows.length-1][0]+step;if(next<=cursor)break;cursor=next;
-  if(rows.length<1000)break;
-  await wait(80);
- }
- return out;
-}
-function equityStats(trades,capital){
- let wins=trades.filter(t=>t.pnl>0),losses=trades.filter(t=>t.pnl<0),grossWin=wins.reduce((s,t)=>s+t.pnl,0),grossLoss=-losses.reduce((s,t)=>s+t.pnl,0),net=trades.reduce((s,t)=>s+t.pnl,0);
- let eq=capital,peak=capital,maxDD=0,curve=[capital];for(let t of trades){eq+=t.pnl;peak=Math.max(peak,eq);maxDD=Math.max(maxDD,(peak-eq)/peak*100);curve.push(eq)}
- return {count:trades.length,wins:wins.length,losses:losses.length,winRate:trades.length?wins.length/trades.length*100:0,net,grossWin,grossLoss,pf:grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),maxDD,avgWin:wins.length?grossWin/wins.length:0,avgLoss:losses.length?grossLoss/losses.length:0,expectancy:trades.length?net/trades.length:0,final:eq,curve};
-}
-function executeBacktestExit(pos,candle,feeRate,slipRate){
- let slHit=pos.side==='LONG'?candle.l<=pos.stop:candle.h>=pos.stop;
- let tpHit=pos.side==='LONG'?candle.h>=pos.target:candle.l<=pos.target;
- if(!slHit&&!tpHit)return null;
- let result=slHit?'LOSS':'WIN',rawExit=slHit?pos.stop:pos.target;
- if(slHit&&((pos.side==='LONG'&&candle.o<pos.stop)||(pos.side==='SHORT'&&candle.o>pos.stop)))rawExit=candle.o;
- // Conservative stop-first rule if both boundaries touched in one OHLC candle.
- let exit=pos.side==='LONG'?rawExit*(1-slipRate):rawExit*(1+slipRate);
- let gross=pos.side==='LONG'?(exit-pos.entry)*pos.notional/pos.entry:(pos.entry-exit)*pos.notional/pos.entry;
- let fees=pos.notional*feeRate*2,pnl=gross-fees;
- return {...pos,exit:rawExit,netExit:exit,gross,fees,pnl,result,closedAt:candle.closeTime,exitReason:slHit&&tpHit?'STOP_FIRST_BOTH_TOUCHED':result};
-}
-async function runBacktest(){
- const btn=$('runBacktest');if(btn.disabled)return;btn.disabled=true;$('exportBacktest').disabled=true;$('btResults').innerHTML='<div class="empty">Downloading historical candles…</div>';$('btTrades').innerHTML='';
- let sym=$('btSymbol').value,tf=$('btTf').value,days=+$('btDays').value,capital=+$('btCapital').value,notional=+$('btNotional').value,fee=+$('btFee').value/100,slip=+$('btSlip').value/100,rr=+$('btRR').value;
- try{
-  if(capital<=0||notional<10||fee<0||slip<0||rr<1)throw Error('Check your settings. Capital must be positive, notional at least $10, and R:R at least 1.');
-  let end=Date.now(),requestedStart=end-days*86400000,effectiveStart=Math.max(requestedStart,end-10000*intervalMs[tf]),idx=TF.indexOf(tf),masterTf=TF[Math.min(TF.length-1,idx+2)],controllerTf=TF[Math.min(TF.length-1,idx+1)];
-  $('btStatus').textContent=`Downloading ${sym} ${tf} history and ${controllerTf}/${masterTf} timeframe candles…`;
-  let [base,masterData,controllerData]=await Promise.all([historicalCandles(sym,tf,effectiveStart,end),historicalCandles(sym,masterTf,effectiveStart-intervalMs[masterTf]*3,end),historicalCandles(sym,controllerTf,effectiveStart-intervalMs[controllerTf]*3,end)]);
-  if(base.length>10000)base=base.slice(-10000);
-  if(base.length<260)throw Error(`Only ${base.length} completed candles were returned. At least 260 are needed. Try a longer period or higher timeframe.`);
-  let masterPtr=0,controllerPtr=0,position=null,trades=[],signals=0,skipped=0;
-  let originalRR=$('rr').value;$('rr').value=String(rr);
-  let first=Math.max(240,Math.min(300,base.length-2));
-  for(let i=first;i<base.length-1;i++){
-   let bar=base[i],next=base[i+1];
-   if(position){
-    let closed=executeBacktestExit(position,bar,fee,slip);
-    if(closed){trades.push(closed);position=null}
-   }
-   if(!position){
-    while(masterPtr<masterData.length&&masterData[masterPtr].closeTime<=bar.closeTime)masterPtr++;
-    while(controllerPtr<controllerData.length&&controllerData[controllerPtr].closeTime<=bar.closeTime)controllerPtr++;
-    let mc=masterData.slice(Math.max(0,masterPtr-240),masterPtr),cc=controllerData.slice(Math.max(0,controllerPtr-240),controllerPtr);
-    if(mc.length>=30&&cc.length>=30){
-     let a=analyze(base.slice(Math.max(0,i-239),i+1),tf),m=analyze(mc,masterTf),c=analyze(cc,controllerTf),sig=signalFor(sym,tf,a,m,c);
-     if(sig.signal==='LONG'||sig.signal==='SHORT'){
-      signals++;
-      let entry=next.o,side=sig.signal,stop=sig.stop,target=sig.target;
-      let risk=Math.abs(entry-stop),reward=Math.abs(target-entry),actualRR=reward/risk;
-      let validGeometry=side==='LONG'?(entry>stop&&target>entry):(entry<stop&&target<entry);if(validGeometry&&risk>0&&Number.isFinite(actualRR)&&actualRR>=rr){
-       let effectiveEntry=side==='LONG'?entry*(1+slip):entry*(1-slip);
-       position={symbol:sym,tf,side,signalTime:bar.closeTime,entryTime:next.time,entry:effectiveEntry,rawEntry:entry,stop,target,rr:actualRR,notional,fees:0,confidence:sig.confidence?.score??null};
-       // Entry candle is eligible for exit checks on the next loop; no same-close look-ahead.
-      }else skipped++;
-     }
-    }
-   }
-   if(i%250===0){$('btStatus').textContent=`Simulating ${i-first+1} / ${base.length-first-1} candles · ${trades.length} closed trades`;await wait(0)}
-  }
-  if(position){let last=base[base.length-1],raw=last.c,exit=position.side==='LONG'?raw*(1-slip):raw*(1+slip),gross=position.side==='LONG'?(exit-position.entry)*notional/position.entry:(position.entry-exit)*notional/position.entry,fees=notional*fee*2,pnl=gross-fees;trades.push({...position,exit:raw,netExit:exit,gross,fees,pnl,result:pnl>0?'WIN':pnl<0?'LOSS':'BREAK EVEN',closedAt:last.closeTime,exitReason:'END_OF_DATA'})}
-  $('rr').value=originalRR;
-  let stats=equityStats(trades,capital),split=Math.floor(trades.length*.7),trainTrades=trades.slice(0,split),holdoutTrades=trades.slice(split),trainStats=equityStats(trainTrades,capital),holdoutStats=equityStats(holdoutTrades,trainStats.final),longStats=equityStats(trades.filter(t=>t.side==='LONG'),capital),shortStats=equityStats(trades.filter(t=>t.side==='SHORT'),capital);lastBacktest={symbol:sym,tf,days,capital,notional,fee,slip,rr,trades,stats,trainStats,holdoutStats,trainCount:trainTrades.length,holdoutCount:holdoutTrades.length,longStats,shortStats,from:base[0].time,to:base[base.length-1].closeTime,candles:base.length,candleData:base,signals,skipped};
-  replayIndex=base.length-1;configureReplay();renderBacktest(lastBacktest);
-  $('btStatus').textContent=`Finished: ${base.length.toLocaleString()} candles · ${signals} qualifying raw signals · ${trades.length} completed trades.`;
-  $('exportBacktest').disabled=!trades.length;
- }catch(e){$('btResults').innerHTML=`<div class="empty">Backtest could not complete: ${e.message}</div>`;$('btStatus').textContent='Backtest failed. Check your connection and settings.'}
- finally{btn.disabled=false}
-}
-function renderBacktest(r){
- let s=r.stats,pf=Number.isFinite(s.pf)?s.pf.toFixed(2):'∞',ret=(s.net/r.capital*100);
- let metrics=[['Net P/L',(s.net>=0?'+':'')+money(s.net),s.net>=0?'green':'red'],['Return',ret.toFixed(2)+'%',ret>=0?'green':'red'],['Win rate',s.winRate.toFixed(1)+'%',''],['Profit factor',pf,''],['Max drawdown',s.maxDD.toFixed(2)+'%','red'],['Trades',s.count,''],['Average win',money(s.avgWin),'green'],['Average loss',money(s.avgLoss),'red'],['Expectancy',money(s.expectancy),s.expectancy>=0?'green':'red'],['Ending balance',money(s.final),s.final>=r.capital?'green':'red'],['Gross wins',money(s.grossWin),'green'],['Gross losses',money(s.grossLoss),'red']];
- let points=s.curve,lo=Math.min(...points),hi=Math.max(...points),range=hi-lo||1,w=640,h=150,path=points.map((v,i)=>`${i?'L':'M'} ${(i/(points.length-1||1))*w} ${h-((v-lo)/range)*(h-12)-6}`).join(' ');
- let rows=r.trades.slice().reverse().slice(0,100).map(t=>`<tr><td>${new Date(t.signalTime).toLocaleDateString()}</td><td>${t.side}</td><td>${fmt(t.rawEntry)}</td><td>${fmt(t.exit)}</td><td class="${t.pnl>=0?'green':'red'}">${t.pnl>=0?'+':''}${money(t.pnl)}</td><td>${t.confidence??'—'}</td><td>${t.result}</td></tr>`).join('');
- $('btResults').innerHTML=`<div class="bt-note">Test: ${r.symbol} · ${r.tf} · ${r.candles.toLocaleString()} completed candles · ${new Date(r.from).toLocaleDateString()}–${new Date(r.to).toLocaleDateString()}<br>Entry at next candle open · fee ${(r.fee*100).toFixed(3)}% per side · slippage ${(r.slip*100).toFixed(3)}% per side · stop-first if both stop and target touched · ${r.skipped} signals rejected by next-open price geometry or R:R check.</div><div class="bt-metrics">${metrics.map(m=>`<div class="bt-metric"><small>${m[0]}</small><b class="${m[2]}">${m[1]}</b></div>`).join('')}</div><div class="struct-card"><b>Equity curve</b><svg viewBox="0 0 640 150" width="100%" role="img" aria-label="Backtest equity curve"><path d="M0 144 H640" stroke="#38506a" fill="none"/><path d="${path}" stroke="#47d7a0" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke"/></svg><small>Starting capital ${money(r.capital)} · ending ${money(s.final)}</small></div>`;
- let validationNote=r.trades.length<10?'Too few trades for a meaningful holdout assessment. Collect more samples.':(r.holdoutStats.count>0?'The latest 30% of trades are held out chronologically and were not used to tune parameters in this app. This is a simple out-of-sample split, not a rolling walk-forward optimizer.':'No holdout trades available.');
- $('btValidation').innerHTML=`<div class="validation-box"><b>Chronological holdout validation · 70% / 30%</b><p class="risk-note">${validationNote}</p><div class="validation-grid"><div class="validation-stat"><small>TRAIN · ${r.trainCount} trades · first 70%</small><b class="${r.trainStats.net>=0?'green':'red'}">${r.trainStats.net>=0?'+':''}${money(r.trainStats.net)}</b><small>Win rate ${r.trainStats.winRate.toFixed(1)}% · PF ${Number.isFinite(r.trainStats.pf)?r.trainStats.pf.toFixed(2):'∞'}</small></div><div class="validation-stat"><small>HOLDOUT · ${r.holdoutCount} trades · latest 30%</small><b class="${r.holdoutStats.net>=0?'green':'red'}">${r.holdoutStats.net>=0?'+':''}${money(r.holdoutStats.net)}</b><small>Win rate ${r.holdoutStats.winRate.toFixed(1)}% · PF ${Number.isFinite(r.holdoutStats.pf)?r.holdoutStats.pf.toFixed(2):'∞'}</small></div></div><div class="bt-scroll"><table class="breakdown-table"><thead><tr><th>Direction</th><th>Trades</th><th>Win rate</th><th>Net P/L</th><th>Profit factor</th></tr></thead><tbody><tr><td>LONG</td><td>${r.longStats.count}</td><td>${r.longStats.winRate.toFixed(1)}%</td><td>${money(r.longStats.net)}</td><td>${Number.isFinite(r.longStats.pf)?r.longStats.pf.toFixed(2):'∞'}</td></tr><tr><td>SHORT</td><td>${r.shortStats.count}</td><td>${r.shortStats.winRate.toFixed(1)}%</td><td>${money(r.shortStats.net)}</td><td>${Number.isFinite(r.shortStats.pf)?r.shortStats.pf.toFixed(2):'∞'}</td></tr></tbody></table></div></div>`;
- $('btTrades').innerHTML=`<div class="sectionhead"><h2>Historical trades (${r.trades.length})</h2><small>Latest 100 shown</small></div><div class="bt-scroll"><table class="bt-table"><thead><tr><th>Signal date</th><th>Side</th><th>Entry</th><th>Exit</th><th>Net P/L</th><th>Confidence</th><th>Result</th></tr></thead><tbody>${rows||'<tr><td colspan="7">No completed trades in this period.</td></tr>'}</tbody></table></div>`;
- chartView='BACKTEST';showBacktestChart();
-}
-$('runBacktest').onclick=runBacktest;$('replayRange').oninput=updateReplay;$('replayPrev').onclick=()=>{$('replayRange').value=Math.max(1,(replayIndex||1)-1);updateReplay()};$('replayNext').onclick=()=>{$('replayRange').value=Math.min(lastBacktest?.candleData.length-1||1,(replayIndex||1)+1);updateReplay()};$('replayReset').onclick=()=>{$('replayRange').value=1;updateReplay()};$('showLiveChart').onclick=showLiveChart;$('showBacktestChart').onclick=showBacktestChart;
-$('btSymbol').value=$('symbol').value;
-$('btTf').value=$('tf').value;
-$('exportBacktest').onclick=()=>{if(!lastBacktest)return;let r=lastBacktest,rows=[['symbol','timeframe','side','signal_time','entry_time','entry','stop','target','exit','result','notional','gross_pnl','fees','net_pnl','confidence_score','exit_reason'],...r.trades.map(t=>[t.symbol,t.tf,t.side,new Date(t.signalTime).toISOString(),new Date(t.entryTime??t.signalTime).toISOString(),t.rawEntry??t.entry,t.stop,t.target,t.exit,t.result,t.notional,t.gross,t.fees,t.pnl,t.confidence??'',t.exitReason])];let csv=rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`${r.symbol}_${r.tf}_backtest.csv`;a.click();URL.revokeObjectURL(a.href)};
-
-renderTrades();$('auto').textContent='Auto paper: OFF'}};
+$('reset').onclick=()=>{if(confirm('Reset the demo wallet and erase all V3 paper trades?')){state={balance:START,trades:[],auto:false,lastSignals:{}};save();renderTrades();$('auto').textContent='Auto paper: OFF';$('auto').classList.remove('primary')}};
 $('symbol').onchange=()=>{let a=analyses[$('symbol').value];if(a)renderAnalysis(a);let p=prices[$('symbol').value];if(p){$('marketName').textContent=$('symbol').value.replace('USDT',' / USDT');$('livePrice').textContent=fmt(p)+' USDT'}};
 
 function configureReplay(){if(!lastBacktest)return;let range=$('replayRange');range.disabled=false;range.min=1;range.max=lastBacktest.candleData.length-1;range.value=replayIndex??range.max;['replayPrev','replayNext','replayReset'].forEach(id=>$(id).disabled=false);updateReplay()}

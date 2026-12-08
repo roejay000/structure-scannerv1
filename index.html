@@ -1,10 +1,29 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css"><title>Structure Scanner</title></head><body>
-<header><div class="brand"><b>◈ STRUCTURE SCANNER</b><small>CRYPTO · MULTI-TIMEFRAME</small></div><button id="install" hidden>Install app</button></header><main>
-<section class="hero"><div><small>MARKET WATCH</small><h1 id="pair">BTC / USDT</h1><strong id="price">Loading…</strong> <span id="change">—</span></div><span id="status">Connecting</span></section>
-<section class="panel controls"><label>Asset<select id="asset"><option>BTCUSDT</option></select></label><label>Chart timeframe<select id="tf"><option>15m</option><option>1h</option><option>4h</option><option>1d</option><option>5m</option><option>3m</option><option>1m</option><option>1w</option></select></label><button id="refresh">Refresh</button></section>
-<section class="panel signal"><small>CONFIRMED STRUCTURAL SIGNAL</small><h2 id="signal" class="hold">HOLD</h2><p id="reason">Waiting for closed-candle confirmation</p><div class="grid3"><div><small>ENTRY</small><b id="entry">—</b></div><div><small>STOP LOSS</small><b id="stop">—</b></div><div><small>TARGET</small><b id="target">—</b></div></div><p class="note">Experimental research tool only. No orders are placed. Not financial advice.</p></section>
-<section class="panel"><div class="heading"><div><h3>Price chart</h3><small>Binance spot · completed candles</small></div><b id="charttf">15m</b></div><canvas id="chart" height="250"></canvas><small class="muted">Green: bullish · Red: bearish · Yellow: Hold reference</small></section>
-<section class="panel"><h3>Multi-timeframe structure</h3><small class="muted">Higher timeframe context → lower timeframe trigger</small><div id="frames" class="frames"></div></section>
-<section class="panel"><h3>Detected structure</h3><div id="levels">Load a market to inspect structural levels.</div></section>
-<section class="panel"><div class="heading"><div><h3>Watchlist</h3><small class="muted">Top crypto assets, excluding stablecoins</small></div><button id="assetsBtn" class="minor">Update</button></div><div id="watchlist"></div></section>
-<footer>Public market data: Binance and CoinGecko. Internet connection required for live data.</footer></main><nav><a href="#pair">⌂<small>Scanner</small></a><a href="#chart">▥<small>Chart</small></a><a href="#levels">⌁<small>Structure</small></a><a href="#watchlist">☆<small>Watchlist</small></a></nav><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220"><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+<title>Structure Scanner v2</title></head><body>
+<header><div><b>◈ STRUCTURE SCANNER</b><small>STRUCTURE · PERFORMANCE LAB</small></div><span id="connection" class="pill">Starting…</span></header>
+<main>
+<section class="hero"><div><small>SELECTED MARKET</small><h1 id="marketName">BTC / USDT</h1><strong id="livePrice">—</strong><span id="priceChange">Connecting to market data…</span></div><button id="refresh">Refresh</button></section>
+<section class="stats">
+<div class="stat"><small>DEMO BALANCE</small><b id="demoBalance">$10,000.00</b></div><div class="stat"><small>AVAILABLE</small><b id="availableBalance">$10,000.00</b></div><div class="stat"><small>WIN RATE</small><b id="winRate">0%</b></div><div class="stat"><small>TRADES</small><b id="tradeCount">0</b></div>
+<div class="stat"><small>WINS</small><b class="green" id="wins">0</b></div><div class="stat"><small>LOSSES</small><b class="red" id="losses">0</b></div>
+<div class="stat"><small>BREAK EVEN</small><b id="breakevens">0</b></div><div class="stat"><small>NET P/L</small><b id="netPnl">0.00</b></div>
+</section>
+<section class="panel"><div class="sectionhead"><div><h2>Paper position tracker</h2><small>Simulated trades only · no exchange orders</small></div><span class="pill amber">PAPER MODE</span></div>
+<div class="formgrid"><label>Symbol<select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option><option>BNBUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>ADAUSDT</option><option>AVAXUSDT</option><option>LINKUSDT</option><option>TONUSDT</option></select></label>
+<label>Direction<select id="side"><option value="LONG">BUY / LONG</option><option value="SHORT">SELL / SHORT</option></select></label>
+<label>Timeframe<select id="timeframe"><option>1m</option><option>3m</option><option>5m</option><option selected>15m</option><option>1h</option><option>4h</option><option>1d</option></select></label>
+<label>Entry price<input id="entry" type="number" step="any" placeholder="Entry price"></label>
+<label>Stop loss<input id="stop" type="number" step="any" placeholder="Stop loss"></label>
+<label>Take profit<input id="target" type="number" step="any" placeholder="Take profit"></label>
+<label>Trade notional (USDT)<input id="size" type="number" min="10" step="any" value="10"></label>
+<label>Leverage (tracking only)<select id="leverage"><option>1</option><option>2</option><option>3</option><option>5</option><option>10</option></select></label></div>
+<button class="primary" id="addTrade">＋ Track paper position</button><p class="hint">Enter the planned entry, stop and target. The tracker watches live prices and marks a position WIN, LOSS or BREAK EVEN when a level is reached. It does not place trades.</p></section>
+<section class="panel"><div class="sectionhead"><div><h2>Open positions</h2><small>Auto-monitored using public Binance spot prices as a proxy</small></div><b id="openCount">0 open</b></div><div id="openTrades" class="empty">No open positions yet.</div></section>
+<section class="panel"><div class="sectionhead"><div><h2>Trade history</h2><button id="export">Export CSV</button></div><select id="historyFilter"><option value="ALL">All results</option><option>WIN</option><option>LOSS</option><option>BREAK EVEN</option></select></div><div id="history" class="empty">Closed positions will appear here.</div></section>
+<section class="panel"><h2>Performance by timeframe</h2><div id="byTimeframe" class="empty">No completed trades yet.</div></section>
+<section class="panel"><h2>How results are calculated</h2><p class="hint">Win rate = wins ÷ all closed trades. Net P/L is estimated from price movement on the notional trade size, before fees and funding. Leverage determines estimated margin required, notional remains the entered trade amount. LONG wins when price reaches target first; SHORT wins when price reaches target first. If the stop is reached first, it is a loss. If both levels are crossed between price checks, the tracker uses conservative stop-first handling where candle data is unavailable.</p></section>
+<footer>Experimental paper-trading journal. Market prices are public spot prices, not Bybit Futures execution prices. Local data is saved in this browser on this device.</footer>
+</main><nav><a href="#marketName">⌂<small>Overview</small></a><a href="#openTrades">◷<small>Open</small></a><a href="#history">▤<small>History</small></a><a href="#byTimeframe">％<small>Stats</small></a></nav>
+<script src="app.js"></script></body></html>
